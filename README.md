@@ -1,6 +1,6 @@
 # werkplek-start
 
-De twee startbestanden van de AI-werkplek. Ze bevatten geen geheim: ze installeren wat ontbreekt (na een vraag), laten je inloggen bij GitHub, halen de installatie op uit GlobaalApplications/claude-plugins (altijd die repository, altijd de tak main) en starten die.
+De twee startbestanden van de AI-werkplek. Ze bevatten geen geheim: ze installeren wat ontbreekt (na een vraag), laten je inloggen bij GitHub, halen de installatie op uit GlobaalApplications/claude-plugins (altijd die repository, altijd de uitgebrachte versie: de tag `stabiel`, nooit de nieuwste stand van main) en starten die.
 
 **Windows** (PowerShell):
 
