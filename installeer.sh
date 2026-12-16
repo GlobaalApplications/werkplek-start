@@ -1,7 +1,7 @@
 #!/bin/bash
 # AI-werkplek: start op de Mac. Dit bestand mag openbaar staan: er staat geen geheim in.
 # Gebruik (in Terminal):
-#   curl -fsSL <openbare plek van dit bestand> | bash
+#   curl -fsSL https://raw.githubusercontent.com/GlobaalApplications/werkplek-start/main/installeer.sh | bash
 # of, als je het bestand hebt gekregen:
 #   bash installeer.sh [--check | --verwijder]
 #

@@ -1,6 +1,6 @@
 # AI-werkplek: start op Windows. Dit bestand mag openbaar staan: er staat geen geheim in.
 # Gebruik (in PowerShell):
-#   irm <openbare plek van dit bestand> | iex
+#   irm https://raw.githubusercontent.com/GlobaalApplications/werkplek-start/main/installeer.ps1 | iex
 # of, als je het bestand hebt gekregen:
 #   powershell -ExecutionPolicy Bypass -File installeer.ps1 [--check | --verwijder]
 #
