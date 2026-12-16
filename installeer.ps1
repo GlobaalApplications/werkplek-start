@@ -5,7 +5,9 @@
 #   powershell -ExecutionPolicy Bypass -File installeer.ps1 [--check | --verwijder]
 #
 # Wat het doet: installeert git, Node en GitHub als die ontbreken (na een vraag), logt in bij GitHub, haalt
-# GlobaalApplications/claude-plugins op (altijd die repository, altijd de tak main) en start daar werkplek/installeer.mjs.
+# GlobaalApplications/claude-plugins op (altijd die repository, altijd de uitgebrachte versie: de tag stabiel, nooit de nieuwste
+# stand van main) en start daar werkplek/installeer.mjs. Een uitgebrachte versie die ouder is dan wat er al staat, of er niets
+# mee te maken heeft, wordt geweigerd.
 # De naam van de repository en de tak staan hieronder vast; niets wat je meegeeft kan ze veranderen.
 #
 # Alles staat in een eigen blok (& { ... }): er blijft geen variabele of functie achter in het venster, en exit wordt
@@ -15,7 +17,8 @@
   # zelf gecontroleerd.
   $ErrorActionPreference = 'Continue'
   $Url = 'https://github.com/GlobaalApplications/claude-plugins.git'
-  $Ref = 'main'
+  $Ref = 'stabiel'   # de tag die alleen de beheerder verplaatst, na controle van wat erin zit
+  $Tak = 'main'
   $Map = Join-Path $env:USERPROFILE '.globaal\claude-plugins'
   $MinNode = 26
   # Omgevingsvariabelen die git naar een andere map of instelling kunnen sturen; leeg tijdens het ophalen.
@@ -68,6 +71,16 @@
   if ($LASTEXITCODE -ne 0) { Write-Host 'Inloggen bij GitHub is niet gelukt; probeer het opnieuw.'; Klaar 1; return }
 
   $Fout = 'Het ophalen van de installatie is niet gelukt; vraag een collega om hulp.'
+  # Haalt alleen de tag stabiel op (nooit main), eist dat het een tag met een naam en datum is, en geeft de commit terug (anders $null).
+  function Haal-Release($Dir) {
+    git -C $Dir fetch --quiet --no-tags origin "+refs/tags/${Ref}:refs/werkplek/$Ref"
+    if ($LASTEXITCODE -ne 0) { Write-Host $Fout; return $null }
+    $Soort = git -C $Dir cat-file -t "refs/werkplek/$Ref" 2> $null
+    if ($LASTEXITCODE -ne 0 -or $Soort -ne 'tag') { Write-Host 'Er is nog geen uitgebrachte versie; vraag een collega om hulp.'; return $null }
+    $Commit = git -C $Dir rev-parse --verify --quiet "refs/werkplek/$Ref^{commit}"
+    if ($LASTEXITCODE -ne 0 -or -not $Commit) { Write-Host $Fout; return $null }
+    return $Commit
+  }
   $Bewaard = @{}
   foreach ($n in $GitVars) {
     $v = [Environment]::GetEnvironmentVariable($n, 'Process')
@@ -82,17 +95,24 @@
         Write-Host "In $Map staat iets anders dan de installatie; vraag een collega om hulp."
         Klaar 1; return
       }
-      git -C $Map fetch --quiet origin $Ref
+      $Sha = Haal-Release $Map
+      if (-not $Sha) { Klaar 1; return }
+      # Nooit terug in de tijd: wat er staat moet een voorganger zijn van de uitgebrachte versie.
+      git -C $Map merge-base --is-ancestor HEAD $Sha 2> $null
+      if ($LASTEXITCODE -ne 0) { Write-Host "Deze uitgebrachte versie past niet bij wat er al staat; vraag een collega om hulp."; Klaar 1; return }
+      git -C $Map checkout --quiet --force -B $Tak $Sha
       if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
-      git -C $Map checkout --quiet --force -B $Ref "origin/$Ref"
-      if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
-      git -C $Map reset --quiet --hard "origin/$Ref"
+      git -C $Map reset --quiet --hard $Sha
       if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
       git -C $Map clean --quiet -fdx
       if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
     } else {
       New-Item -ItemType Directory -Force -Path (Split-Path $Map) | Out-Null
-      git clone --quiet --branch $Ref $Url $Map
+      git clone --quiet --no-checkout $Url $Map
+      if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
+      $Sha = Haal-Release $Map
+      if (-not $Sha) { Klaar 1; return }
+      git -C $Map checkout --quiet --force -B $Tak $Sha
       if ($LASTEXITCODE -ne 0) { Write-Host $Fout; Klaar 1; return }
     }
     $Gelukt = $true

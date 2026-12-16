@@ -6,13 +6,15 @@
 #   bash installeer.sh [--check | --verwijder]
 #
 # Wat het doet: installeert git, Node en GitHub als die ontbreken (na een vraag), logt in bij GitHub, haalt
-# GlobaalApplications/claude-plugins op (altijd die repository, altijd de tak main) en start daar werkplek/installeer.mjs.
-# De naam van de repository en de tak staan hieronder vast; niets wat je meegeeft kan ze veranderen.
+# GlobaalApplications/claude-plugins op (altijd die repository, altijd de uitgebrachte versie: de tag stabiel, nooit de nieuwste
+# stand van main) en start daar werkplek/installeer.mjs. De naam van de repository en de tag staan hieronder vast; niets wat je
+# meegeeft kan ze veranderen. Een uitgebrachte versie die ouder is dan wat er al staat, of er niets mee te maken heeft, wordt geweigerd.
 set -euo pipefail
 trap 'echo "Er ging iets mis; vraag een collega om hulp." >&2' ERR
 
 readonly URL='https://github.com/GlobaalApplications/claude-plugins.git'
-readonly REF='main'
+readonly REF='stabiel'   # de tag die alleen de beheerder verplaatst, na controle van wat erin zit
+readonly TAK='main'
 readonly MAP="$HOME/.globaal/claude-plugins"
 readonly MIN_NODE=26
 
@@ -56,17 +58,27 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OB
   GIT_PROXY_COMMAND GIT_TEMPLATE_DIR GIT_EXEC_PATH
 
 FOUT="Het ophalen van de installatie is niet gelukt; vraag een collega om hulp."
+# Haalt alleen de tag stabiel op (nooit main), eist dat het een tag met een naam en datum is, en zet de commit in $SHA.
+haal_release() {  # werkt in $MAP
+  git -C "$MAP" fetch --quiet --no-tags origin "+refs/tags/$REF:refs/werkplek/$REF" || stop "$FOUT"
+  [ "$(git -C "$MAP" cat-file -t "refs/werkplek/$REF" 2>/dev/null)" = "tag" ] || stop "Er is nog geen uitgebrachte versie; vraag een collega om hulp."
+  SHA=$(git -C "$MAP" rev-parse --verify --quiet "refs/werkplek/$REF^{commit}") || stop "$FOUT"
+}
 if [ -e "$MAP" ]; then
   # Een map die er al staat, moet onze eigen kopie zijn; anders blijf ik eraf.
   BRON=$(git -C "$MAP" remote get-url origin 2>/dev/null) || stop "In $MAP staat iets anders dan de installatie; vraag een collega om hulp."
   [ "$BRON" = "$URL" ] || stop "In $MAP staat iets anders dan de installatie; vraag een collega om hulp."
-  git -C "$MAP" fetch --quiet origin "$REF" || stop "$FOUT"
-  git -C "$MAP" checkout --quiet --force -B "$REF" "origin/$REF" || stop "$FOUT"
-  git -C "$MAP" reset --quiet --hard "origin/$REF" || stop "$FOUT"
+  haal_release
+  # Nooit terug in de tijd: wat er staat moet een voorganger zijn van de uitgebrachte versie.
+  git -C "$MAP" merge-base --is-ancestor HEAD "$SHA" 2>/dev/null || stop "Deze uitgebrachte versie past niet bij wat er al staat; vraag een collega om hulp."
+  git -C "$MAP" checkout --quiet --force -B "$TAK" "$SHA" || stop "$FOUT"
+  git -C "$MAP" reset --quiet --hard "$SHA" || stop "$FOUT"
   git -C "$MAP" clean --quiet -fdx || stop "$FOUT"
 else
   mkdir -p "$(dirname "$MAP")" || stop "$FOUT"
-  git clone --quiet --branch "$REF" "$URL" "$MAP" || stop "$FOUT"
+  git clone --quiet --no-checkout "$URL" "$MAP" || stop "$FOUT"
+  haal_release
+  git -C "$MAP" checkout --quiet --force -B "$TAK" "$SHA" || stop "$FOUT"
 fi
 
 trap - ERR
