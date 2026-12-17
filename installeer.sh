@@ -52,6 +52,47 @@ if ! gh auth status >/dev/null 2>&1; then
 fi
 gh auth setup-git --hostname github.com || stop "Inloggen bij GitHub is niet gelukt; probeer het opnieuw."
 
+# U183: kijk na het inloggen of je alles kunt zien wat je nodig hebt, en zeg anders precies wat er mist (met een bericht voor Shaniel).
+# Alleen een 404 betekent "geen toegang"; elke andere fout (netwerk, limiet) is "GitHub was even niet bereikbaar". Er wordt niets geheims getoond.
+toegang_stop() {  # $1 = zin, $2 = bericht voor Shaniel (mag leeg)
+  trap - ERR
+  echo "$1"
+  if [ -n "${2:-}" ]; then echo; echo "Stuur Shaniel dit bericht:"; echo "$2"; fi
+  exit 1
+}
+BEREIKBAAR="GitHub was even niet bereikbaar. Probeer het over een minuut opnieuw."
+gh_vraag() {  # zet de uitvoer in $UIT en geeft 0 (gelukt), 4 (404) of 1 (iets anders)
+  if UIT=$(gh api "$@" 2>&1); then return 0; fi
+  case "$UIT" in *"HTTP 404"*) return 4 ;; esac
+  return 1
+}
+gh auth status >/dev/null 2>&1 || toegang_stop "Je bent nog niet ingelogd bij GitHub. Log in met: gh auth login --web"
+gh_vraag user --jq .login || toegang_stop "$BEREIKBAAR"
+NAAM="$UIT"
+STAND=0
+gh_vraag user/memberships/orgs/GlobaalApplications --jq .state || STAND=$?
+if [ "$STAND" = 4 ]; then
+  toegang_stop "Je bent nog geen lid van GlobaalApplications op GitHub." "Shaniel, kun je mij ($NAAM) uitnodigen voor GlobaalApplications op GitHub en toevoegen aan het team app-bouwers?"
+elif [ "$STAND" != 0 ]; then
+  toegang_stop "$BEREIKBAAR"
+fi
+[ "$UIT" = "pending" ] && toegang_stop "Je uitnodiging voor GlobaalApplications staat nog open. Open de mail van GitHub en klik op Accepteren, of ga naar https://github.com/orgs/GlobaalApplications/invitation"
+STAND=0
+gh_vraag repos/GlobaalApplications/app-sjabloon --jq .name || STAND=$?
+if [ "$STAND" = 4 ]; then
+  toegang_stop "Je bent lid van GlobaalApplications, maar je kunt het sjabloon (app-sjabloon) nog niet zien." "Shaniel, kun je mij ($NAAM) toevoegen aan het team app-bouwers? Ik kan app-sjabloon nog niet zien."
+elif [ "$STAND" != 0 ]; then
+  toegang_stop "$BEREIKBAAR"
+fi
+STAND=0
+gh_vraag repos/GlobaalApplications/claude-plugins --jq .name || STAND=$?
+if [ "$STAND" = 4 ]; then
+  toegang_stop "Je bent lid van GlobaalApplications, maar je kunt de plugins (claude-plugins) nog niet zien." "Shaniel, kun je mij ($NAAM) toevoegen aan het team app-bouwers? Ik kan claude-plugins nog niet zien."
+elif [ "$STAND" != 0 ]; then
+  toegang_stop "$BEREIKBAAR"
+fi
+echo "Je hebt toegang tot alles wat je nodig hebt."
+
 # Omgevingsvariabelen die git naar een andere map of instelling kunnen sturen: leeg voor het ophalen.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR \
   GIT_CONFIG GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_SSH GIT_SSH_COMMAND \

@@ -70,6 +70,37 @@
   gh auth setup-git --hostname github.com
   if ($LASTEXITCODE -ne 0) { Write-Host 'Inloggen bij GitHub is niet gelukt; probeer het opnieuw.'; Klaar 1; return }
 
+  # U183: kijk na het inloggen of je alles kunt zien wat je nodig hebt, en zeg anders precies wat er mist (met een bericht voor Shaniel).
+  # Alleen een 404 betekent "geen toegang"; elke andere fout (netwerk, limiet) is "GitHub was even niet bereikbaar". Er wordt niets geheims getoond.
+  $Bereikbaar = 'GitHub was even niet bereikbaar. Probeer het over een minuut opnieuw.'
+  function Toegang-Stop($Zin, $Bericht) {
+    Write-Host $Zin
+    if ($Bericht) { Write-Host ''; Write-Host 'Stuur Shaniel dit bericht:'; Write-Host $Bericht }
+  }
+  # Geeft @{ Code = 0 (gelukt) / 4 (404) / 1 (iets anders); Uit = tekst }.
+  function Gh-Vraag([string[]]$Vraag) {
+    $Uit = (& gh api @Vraag 2>&1 | Out-String).Trim()
+    $Code = 1
+    if ($LASTEXITCODE -eq 0) { $Code = 0 } elseif ($Uit -match 'HTTP 404') { $Code = 4 }
+    return @{ Code = $Code; Uit = $Uit }
+  }
+  gh auth status *> $null
+  if ($LASTEXITCODE -ne 0) { Toegang-Stop 'Je bent nog niet ingelogd bij GitHub. Log in met: gh auth login --web' ''; Klaar 1; return }
+  $R = Gh-Vraag @('user', '--jq', '.login')
+  if ($R.Code -ne 0) { Toegang-Stop $Bereikbaar ''; Klaar 1; return }
+  $Naam = $R.Uit
+  $R = Gh-Vraag @('user/memberships/orgs/GlobaalApplications', '--jq', '.state')
+  if ($R.Code -eq 4) { Toegang-Stop 'Je bent nog geen lid van GlobaalApplications op GitHub.' "Shaniel, kun je mij ($Naam) uitnodigen voor GlobaalApplications op GitHub en toevoegen aan het team app-bouwers?"; Klaar 1; return }
+  if ($R.Code -ne 0) { Toegang-Stop $Bereikbaar ''; Klaar 1; return }
+  if ($R.Uit -eq 'pending') { Toegang-Stop 'Je uitnodiging voor GlobaalApplications staat nog open. Open de mail van GitHub en klik op Accepteren, of ga naar https://github.com/orgs/GlobaalApplications/invitation' ''; Klaar 1; return }
+  $R = Gh-Vraag @('repos/GlobaalApplications/app-sjabloon', '--jq', '.name')
+  if ($R.Code -eq 4) { Toegang-Stop 'Je bent lid van GlobaalApplications, maar je kunt het sjabloon (app-sjabloon) nog niet zien.' "Shaniel, kun je mij ($Naam) toevoegen aan het team app-bouwers? Ik kan app-sjabloon nog niet zien."; Klaar 1; return }
+  if ($R.Code -ne 0) { Toegang-Stop $Bereikbaar ''; Klaar 1; return }
+  $R = Gh-Vraag @('repos/GlobaalApplications/claude-plugins', '--jq', '.name')
+  if ($R.Code -eq 4) { Toegang-Stop 'Je bent lid van GlobaalApplications, maar je kunt de plugins (claude-plugins) nog niet zien.' "Shaniel, kun je mij ($Naam) toevoegen aan het team app-bouwers? Ik kan claude-plugins nog niet zien."; Klaar 1; return }
+  if ($R.Code -ne 0) { Toegang-Stop $Bereikbaar ''; Klaar 1; return }
+  Write-Host 'Je hebt toegang tot alles wat je nodig hebt.'
+
   $Fout = 'Het ophalen van de installatie is niet gelukt; vraag een collega om hulp.'
   # Haalt alleen de tag stabiel op (nooit main), eist dat het een tag met een naam en datum is, en geeft de commit terug (anders $null).
   function Haal-Release($Dir) {
