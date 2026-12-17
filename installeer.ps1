@@ -40,6 +40,18 @@
   }
   function Klaar($code) { if ($PSCommandPath) { exit $code } }
 
+  # U190: --verwijder and --check need no network, no GitHub login and no installs: with the clone already on this computer they
+  # run its installeer.mjs straight away. Without a clone there is nothing to check or remove.
+  if ($Opties.Count -gt 0) {
+    if (-not (Test-Path (Join-Path $Map 'werkplek\installeer.mjs'))) {
+      if ($Opties -contains '--verwijder') { Write-Host 'Er stond niets van de AI-werkplek op deze computer.' } else { Write-Host 'De AI-werkplek is nog niet geinstalleerd op deze computer.' }
+      Klaar 0; return
+    }
+    if (-not (Heeft 'node')) { Write-Host 'Hiervoor heb ik Node nodig en dat staat niet op deze computer; vraag een collega om hulp.'; Klaar 1; return }
+    node (Join-Path $Map 'werkplek\installeer.mjs') @Opties
+    Klaar $LASTEXITCODE; return
+  }
+
   $Ontbreekt = @()
   if (-not (Heeft 'git')) { $Ontbreekt += @{ Naam = 'git'; Id = 'Git.Git' } }
   if ((NodeVersie) -lt $MinNode) { $Ontbreekt += @{ Naam = "Node $MinNode of nieuwer"; Id = 'OpenJS.NodeJS' } }

@@ -31,6 +31,25 @@ node_versie() {
   if heeft node; then node --version | sed -E 's/^v([0-9]+).*/\1/'; else echo 0; fi
 }
 
+# U190: --verwijder and --check need no network, no GitHub login and no installs: with the clone already on this computer they
+# run its installeer.mjs straight away. Without a clone there is nothing to check or remove.
+OFFLINE=""
+VERWIJDER=""
+for a in "${OPTIES[@]+"${OPTIES[@]}"}"; do
+  OFFLINE=1
+  [ "$a" = "--verwijder" ] && VERWIJDER=1
+done
+if [ -n "$OFFLINE" ]; then
+  if [ ! -f "$MAP/werkplek/installeer.mjs" ]; then
+    trap - ERR
+    if [ -n "$VERWIJDER" ]; then echo "Er stond niets van de AI-werkplek op deze computer."; else echo "De AI-werkplek is nog niet geinstalleerd op deze computer."; fi
+    exit 0
+  fi
+  heeft node || stop "Hiervoor heb ik Node nodig en dat staat niet op deze computer; vraag een collega om hulp."
+  trap - ERR
+  exec node "$MAP/werkplek/installeer.mjs" "${OPTIES[@]}"
+fi
+
 ONTBREEKT=()
 NAMEN=()
 heeft git || { ONTBREEKT+=(git); NAMEN+=("git"); }
